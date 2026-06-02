@@ -102,6 +102,11 @@ impl Engine {
         report.edges = self.resolve_edges()?;
 
         self.store.set_meta("last_index", &now_ts().to_string())?;
+
+        // Refresh the visualization so it always reflects the latest index.
+        if let Err(e) = self.write_overview() {
+            tracing::warn!("failed to write overview.html: {e:#}");
+        }
         Ok(report)
     }
 

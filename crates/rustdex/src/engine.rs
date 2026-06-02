@@ -79,6 +79,24 @@ impl Engine {
         })
     }
 
+    /// Load the in-memory code graph from the store.
+    pub fn graph(&self) -> Result<crate::graph::CodeGraph> {
+        crate::graph::CodeGraph::load(&self.store)
+    }
+
+    /// Regenerate the self-contained `overview.html` from the current index.
+    pub fn write_overview(&self) -> Result<()> {
+        let graph = self.graph()?;
+        let title = self
+            .paths
+            .root
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Rustdex".into());
+        let now = chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string();
+        crate::viz::write_overview(&graph, &title, &now, &self.paths.overview_path())
+    }
+
     pub fn stats(&self) -> Result<Stats> {
         Ok(Stats {
             root: self.paths.root.clone(),

@@ -7,6 +7,19 @@ use std::path::Path;
 
 pub const SCHEMA_VERSION: i64 = 1;
 
+/// A node joined with its file metadata (for graph export / visualization).
+#[derive(Debug, Clone)]
+pub struct GraphNodeRow {
+    pub id: i64,
+    pub kind: String,
+    pub name: String,
+    pub qualified_name: String,
+    pub lang: String,
+    pub path: String,
+    pub start_line: u32,
+    pub summary: Option<String>,
+}
+
 pub struct Store {
     pub conn: Connection,
 }
@@ -306,6 +319,31 @@ impl Store {
             content_hash: r.get(11)?,
             summary: r.get(12)?,
         })
+    }
+
+    /// Lightweight node rows joined with their file's language and path,
+    /// used for graph export and the overview visualization.
+    pub fn graph_nodes(&self) -> Result<Vec<GraphNodeRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT n.id, n.kind, n.name, n.qualified_name, f.lang, f.path,
+                    n.start_line, n.summary
+             FROM nodes n JOIN files f ON n.file_id = f.id",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(GraphNodeRow {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    name: r.get(2)?,
+                    qualified_name: r.get(3)?,
+                    lang: r.get(4)?,
+                    path: r.get(5)?,
+                    start_line: r.get(6)?,
+                    summary: r.get(7)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
     }
 
     // ---- edges ---------------------------------------------------------

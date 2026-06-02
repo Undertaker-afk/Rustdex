@@ -6,6 +6,7 @@
 pub mod config;
 pub mod discover;
 pub mod engine;
+pub mod graph;
 pub mod index;
 pub mod lang;
 pub mod model;
@@ -13,6 +14,8 @@ pub mod parse;
 pub mod paths;
 pub mod store;
 pub mod util;
+pub mod viz;
 
 pub use engine::{Engine, Stats};
+pub use graph::CodeGraph;
 pub use index::IndexReport;

@@ -16,6 +16,7 @@ ignore.workspace = true
 tracing.workspace = true
 chrono.workspace = true
 rayon.workspace = true
+petgraph = "0.6"
 
 # Parsing
 tree-sitter = "0.26"

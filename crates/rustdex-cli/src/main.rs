@@ -30,6 +30,25 @@ enum Command {
         #[arg(long)]
         full: bool,
     },
+    /// Query the graph around a symbol (callers / callees / neighborhood).
+    Graph {
+        /// Symbol name or qualified name (e.g. `checkout` or `OrderService::checkout`).
+        symbol: String,
+        /// Show callers instead of callees.
+        #[arg(long)]
+        callers: bool,
+        /// Show callees (default).
+        #[arg(long)]
+        callees: bool,
+        /// Show the full neighborhood within N hops.
+        #[arg(long)]
+        depth: Option<usize>,
+    },
+    /// Export the whole graph (json or dot), or regenerate overview.html.
+    Export {
+        #[arg(long, default_value = "json")]
+        format: String,
+    },
     /// Show index statistics and health.
     Status,
 }
@@ -48,8 +67,58 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Init { path, force } => cmd_init(path, force),
         Command::Index { full } => cmd_index(full),
+        Command::Graph {
+            symbol,
+            callers,
+            callees,
+            depth,
+        } => cmd_graph(symbol, callers, callees, depth),
+        Command::Export { format } => cmd_export(format),
         Command::Status => cmd_status(),
     }
+}
+
+fn cmd_graph(symbol: String, callers: bool, callees: bool, depth: Option<usize>) -> Result<()> {
+    let engine = rustdex::Engine::open(std::env::current_dir()?)?;
+    let graph = engine.graph()?;
+    if let Some(d) = depth {
+        let nodes = graph.neighborhood(&symbol, d);
+        println!("Neighborhood of `{symbol}` within {d} hops ({} nodes):", nodes.len());
+        for n in nodes {
+            println!("  [{}] {} ({}:{})", n.kind, n.qualified_name, n.path, n.start_line);
+        }
+        return Ok(());
+    }
+    let want_callers = callers && !callees;
+    let nodes = if want_callers {
+        println!("Callers of `{symbol}`:");
+        graph.callers(&symbol)
+    } else {
+        println!("Callees of `{symbol}`:");
+        graph.callees(&symbol)
+    };
+    if nodes.is_empty() {
+        println!("  (none found)");
+    }
+    for n in nodes {
+        println!("  [{}] {} ({}:{})", n.kind, n.qualified_name, n.path, n.start_line);
+    }
+    Ok(())
+}
+
+fn cmd_export(format: String) -> Result<()> {
+    let engine = rustdex::Engine::open(std::env::current_dir()?)?;
+    let graph = engine.graph()?;
+    match format.as_str() {
+        "json" => println!("{}", serde_json::to_string_pretty(&graph.to_export())?),
+        "dot" => println!("{}", graph.to_dot()),
+        "html" => {
+            engine.write_overview()?;
+            println!("Wrote {}", engine.paths.overview_path().display());
+        }
+        other => anyhow::bail!("unknown format `{other}` (expected json|dot|html)"),
+    }
+    Ok(())
 }
 
 fn cmd_index(full: bool) -> Result<()> {
