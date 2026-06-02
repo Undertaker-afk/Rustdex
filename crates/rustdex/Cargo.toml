@@ -33,8 +33,11 @@ tree-sitter-c-sharp = "0.23"
 tree-sitter-ruby = "0.23"
 tree-sitter-php = "0.24"
 
+# Optional real-embedding backend (ONNX). Enabled by the `fastembed` feature.
+fastembed = { version = "4", optional = true }
+
 [features]
 default = []
 # Enables the real fastembed (ONNX) embedding backend. Off by default so the
 # crate builds and tests offline using the deterministic hash embedder.
-fastembed = []
+fastembed = ["dep:fastembed"]

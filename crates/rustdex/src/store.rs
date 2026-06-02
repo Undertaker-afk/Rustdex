@@ -110,6 +110,12 @@ impl Store {
             CREATE INDEX IF NOT EXISTS idx_nodes_name ON nodes(name);
             CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src);
             CREATE INDEX IF NOT EXISTS idx_edges_dst ON edges(dst);
+
+            -- Lexical (BM25) index over symbol text. rowid == nodes.id.
+            CREATE VIRTUAL TABLE IF NOT EXISTS nodes_fts USING fts5(
+                name, qualified_name, signature, doc,
+                tokenize = 'unicode61'
+            );
             "#,
         )?;
         self.set_meta("schema_version", &SCHEMA_VERSION.to_string())?;
@@ -176,14 +182,26 @@ impl Store {
     }
 
     pub fn delete_file(&self, path: &str) -> Result<()> {
+        // Keep the FTS index in sync first (not covered by FK cascade).
+        self.conn.execute(
+            "DELETE FROM nodes_fts WHERE rowid IN (
+                 SELECT n.id FROM nodes n JOIN files f ON n.file_id = f.id WHERE f.path = ?1
+             )",
+            params![path],
+        )?;
         // Node/edge/embedding rows cascade on file delete.
         self.conn
             .execute("DELETE FROM files WHERE path = ?1", params![path])?;
         Ok(())
     }
 
-    /// Remove all nodes (and cascading edges/embeddings) belonging to a file.
+    /// Remove all nodes (and cascading edges/embeddings) belonging to a file,
+    /// keeping the FTS index in sync.
     pub fn clear_file_nodes(&self, file_id: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM nodes_fts WHERE rowid IN (SELECT id FROM nodes WHERE file_id = ?1)",
+            params![file_id],
+        )?;
         self.conn
             .execute("DELETE FROM nodes WHERE file_id = ?1", params![file_id])?;
         Ok(())
@@ -218,7 +236,20 @@ impl Store {
                 s.content_hash,
             ],
         )?;
-        Ok(self.conn.last_insert_rowid())
+        let id = self.conn.last_insert_rowid();
+        // Mirror into the lexical index (rowid == node id).
+        self.conn.execute(
+            "INSERT INTO nodes_fts(rowid, name, qualified_name, signature, doc)
+             VALUES(?1, ?2, ?3, ?4, ?5)",
+            params![
+                id,
+                s.name,
+                s.qualified_name,
+                s.signature.clone().unwrap_or_default(),
+                s.doc.clone().unwrap_or_default()
+            ],
+        )?;
+        Ok(id)
     }
 
     pub fn insert_ref(&self, src: i64, kind: EdgeKind, target_name: &str) -> Result<()> {
@@ -404,6 +435,38 @@ impl Store {
                 let id: i64 = r.get(0)?;
                 let bytes: Vec<u8> = r.get(1)?;
                 Ok((id, bytes_to_vec(&bytes)))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Nodes that do not yet have an embedding, with the text to embed.
+    pub fn nodes_needing_embedding(&self) -> Result<Vec<(i64, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT n.id,
+                    n.kind || ' ' || n.qualified_name || ' ' ||
+                    COALESCE(n.signature,'') || ' ' || COALESCE(n.doc,'')
+             FROM nodes n
+             LEFT JOIN embeddings e ON e.node_id = n.id
+             WHERE e.node_id IS NULL AND n.kind != 'file'",
+        )?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// BM25 lexical search. `match_expr` must be a valid FTS5 MATCH expression.
+    /// Returns (node_id, score) where a lower BM25 value is a better match;
+    /// we negate it so a higher returned score is better.
+    pub fn lexical_search(&self, match_expr: &str, k: usize) -> Result<Vec<(i64, f32)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT rowid, bm25(nodes_fts) FROM nodes_fts
+             WHERE nodes_fts MATCH ?1 ORDER BY bm25(nodes_fts) LIMIT ?2",
+        )?;
+        let rows = stmt
+            .query_map(params![match_expr, k as i64], |r| {
+                Ok((r.get::<_, i64>(0)?, -r.get::<_, f64>(1)? as f32))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)

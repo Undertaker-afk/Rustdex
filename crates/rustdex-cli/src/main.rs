@@ -30,6 +30,20 @@ enum Command {
         #[arg(long)]
         full: bool,
     },
+    /// Hybrid semantic + lexical search over the codebase.
+    Query {
+        /// The natural-language or keyword query.
+        text: String,
+        /// Number of results.
+        #[arg(short, default_value_t = 10)]
+        k: usize,
+        /// Expand results with their immediate graph neighbors.
+        #[arg(long)]
+        graph: bool,
+        /// Emit results as JSON (for AI agents).
+        #[arg(long)]
+        json: bool,
+    },
     /// Query the graph around a symbol (callers / callees / neighborhood).
     Graph {
         /// Symbol name or qualified name (e.g. `checkout` or `OrderService::checkout`).
@@ -67,6 +81,12 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Init { path, force } => cmd_init(path, force),
         Command::Index { full } => cmd_index(full),
+        Command::Query {
+            text,
+            k,
+            graph,
+            json,
+        } => cmd_query(text, k, graph, json),
         Command::Graph {
             symbol,
             callers,
@@ -76,6 +96,27 @@ fn main() -> Result<()> {
         Command::Export { format } => cmd_export(format),
         Command::Status => cmd_status(),
     }
+}
+
+fn cmd_query(text: String, k: usize, graph: bool, json: bool) -> Result<()> {
+    let engine = rustdex::Engine::open(std::env::current_dir()?)?;
+    let results = engine.search(&text, k, graph)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&results)?);
+        return Ok(());
+    }
+    if results.is_empty() {
+        println!("No results for `{text}`.");
+        return Ok(());
+    }
+    println!("Results for `{text}`:");
+    for r in results {
+        println!(
+            "  {:>5.3} [{}] {} ({}:{})  ·{}",
+            r.score, r.kind, r.qualified_name, r.path, r.line, r.via
+        );
+    }
+    Ok(())
 }
 
 fn cmd_graph(symbol: String, callers: bool, callees: bool, depth: Option<usize>) -> Result<()> {

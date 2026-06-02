@@ -101,6 +101,9 @@ impl Engine {
         // Resolve textual references into edges (calls, etc.).
         report.edges = self.resolve_edges()?;
 
+        // Embed any nodes that don't yet have a vector.
+        self.embed_pending()?;
+
         self.store.set_meta("last_index", &now_ts().to_string())?;
 
         // Refresh the visualization so it always reflects the latest index.
@@ -136,6 +139,37 @@ impl Engine {
             }
             for r in &sym.refs {
                 self.store.insert_ref(ids[i], r.kind, &r.target_name)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Embed all nodes lacking a vector, in batches, into the store.
+    fn embed_pending(&self) -> Result<()> {
+        let todo = self.store.nodes_needing_embedding()?;
+        if todo.is_empty() {
+            return Ok(());
+        }
+        let embedder = crate::embed::make_embedder(&self.config.embedding);
+        self.store.set_meta("embed_backend", embedder.name())?;
+        self.store.set_meta("embed_dim", &embedder.dim().to_string())?;
+
+        for chunk in todo.chunks(256) {
+            let texts: Vec<String> = chunk.iter().map(|(_, t)| t.clone()).collect();
+            let vectors = embedder.embed(&texts)?;
+            self.store.conn.execute_batch("BEGIN")?;
+            let res = (|| -> Result<()> {
+                for ((id, _), v) in chunk.iter().zip(vectors.iter()) {
+                    self.store.upsert_embedding(*id, embedder.name(), v)?;
+                }
+                Ok(())
+            })();
+            match res {
+                Ok(()) => self.store.conn.execute_batch("COMMIT")?,
+                Err(e) => {
+                    let _ = self.store.conn.execute_batch("ROLLBACK");
+                    return Err(e);
+                }
             }
         }
         Ok(())
