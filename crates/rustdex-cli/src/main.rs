@@ -63,6 +63,12 @@ enum Command {
         #[arg(long, default_value = "json")]
         format: String,
     },
+    /// Watch the codebase and keep the index updated in realtime.
+    Watch {
+        /// Debounce window in milliseconds.
+        #[arg(long, default_value_t = 400)]
+        debounce: u64,
+    },
     /// Show index statistics and health.
     Status,
 }
@@ -94,8 +100,14 @@ fn main() -> Result<()> {
             depth,
         } => cmd_graph(symbol, callers, callees, depth),
         Command::Export { format } => cmd_export(format),
+        Command::Watch { debounce } => cmd_watch(debounce),
         Command::Status => cmd_status(),
     }
+}
+
+fn cmd_watch(debounce: u64) -> Result<()> {
+    let mut engine = rustdex::Engine::open(std::env::current_dir()?)?;
+    rustdex::watch::watch(&mut engine, debounce)
 }
 
 fn cmd_query(text: String, k: usize, graph: bool, json: bool) -> Result<()> {

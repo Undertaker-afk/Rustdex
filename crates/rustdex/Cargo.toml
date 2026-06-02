@@ -17,6 +17,8 @@ tracing.workspace = true
 chrono.workspace = true
 rayon.workspace = true
 petgraph = "0.6"
+notify = "8"
+notify-debouncer-mini = "0.7"
 
 # Parsing
 tree-sitter = "0.26"

@@ -17,6 +17,7 @@ pub mod query;
 pub mod store;
 pub mod util;
 pub mod viz;
+pub mod watch;
 
 pub use engine::{Engine, Stats};
 pub use graph::CodeGraph;
