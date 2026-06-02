@@ -1,0 +1,14 @@
+# Rustdex ignore file — gitignore syntax.
+# Paths matched here are excluded from indexing.
+
+/.git/
+/.rudex/
+/target/
+node_modules/
+dist/
+build/
+.venv/
+venv/
+__pycache__/
+*.min.js
+*.lock

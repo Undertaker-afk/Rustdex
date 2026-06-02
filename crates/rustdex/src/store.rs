@@ -83,6 +83,15 @@ impl Store {
                 vector  BLOB NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS node_refs (
+                id          INTEGER PRIMARY KEY,
+                src         INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+                kind        TEXT NOT NULL,
+                target_name TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_refs_src ON node_refs(src);
+            CREATE INDEX IF NOT EXISTS idx_refs_target ON node_refs(target_name);
             CREATE INDEX IF NOT EXISTS idx_nodes_file ON nodes(file_id);
             CREATE INDEX IF NOT EXISTS idx_nodes_qname ON nodes(qualified_name);
             CREATE INDEX IF NOT EXISTS idx_nodes_name ON nodes(name);
@@ -197,6 +206,40 @@ impl Store {
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn insert_ref(&self, src: i64, kind: EdgeKind, target_name: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO node_refs(src, kind, target_name) VALUES(?1,?2,?3)",
+            params![src, kind.as_str(), target_name],
+        )?;
+        Ok(())
+    }
+
+    /// All unresolved references as (src_node_id, kind, target_name).
+    pub fn all_refs(&self) -> Result<Vec<(i64, EdgeKind, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT src, kind, target_name FROM node_refs")?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    EdgeKind::from_str(&r.get::<_, String>(1)?).unwrap_or(EdgeKind::Calls),
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Delete all resolved edges so they can be rebuilt from node_refs.
+    pub fn clear_resolved_edges(&self) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM edges WHERE kind != 'contains'",
+            [],
+        )?;
+        Ok(())
     }
 
     pub fn insert_edge(&self, src: i64, dst: i64, kind: EdgeKind, weight: f32) -> Result<()> {

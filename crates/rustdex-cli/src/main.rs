@@ -24,6 +24,12 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Index (or re-index) the codebase into the knowledge graph.
+    Index {
+        /// Reparse every file, ignoring content-hash caching.
+        #[arg(long)]
+        full: bool,
+    },
     /// Show index statistics and health.
     Status,
 }
@@ -41,8 +47,19 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::Init { path, force } => cmd_init(path, force),
+        Command::Index { full } => cmd_index(full),
         Command::Status => cmd_status(),
     }
+}
+
+fn cmd_index(full: bool) -> Result<()> {
+    let mut engine = rustdex::Engine::open(std::env::current_dir()?)?;
+    let report = engine.index(full)?;
+    println!(
+        "Indexed: {} scanned, {} changed, {} removed → {} nodes, {} edges",
+        report.scanned, report.changed, report.removed, report.nodes, report.edges
+    );
+    Ok(())
 }
 
 fn cmd_init(path: PathBuf, force: bool) -> Result<()> {

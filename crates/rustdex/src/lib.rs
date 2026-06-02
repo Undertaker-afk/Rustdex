@@ -6,9 +6,13 @@
 pub mod config;
 pub mod discover;
 pub mod engine;
+pub mod index;
+pub mod lang;
 pub mod model;
+pub mod parse;
 pub mod paths;
 pub mod store;
 pub mod util;
 
 pub use engine::{Engine, Stats};
+pub use index::IndexReport;
