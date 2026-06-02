@@ -1,0 +1,24 @@
+[package]
+name = "rustdex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+rusqlite.workspace = true
+blake3.workspace = true
+ignore.workspace = true
+tracing.workspace = true
+chrono.workspace = true
+rayon.workspace = true
+
+[features]
+default = []
+# Enables the real fastembed (ONNX) embedding backend. Off by default so the
+# crate builds and tests offline using the deterministic hash embedder.
+fastembed = []

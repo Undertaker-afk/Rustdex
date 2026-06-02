@@ -1,0 +1,21 @@
+[package]
+name = "rustdex-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rustdex"
+path = "src/main.rs"
+
+[dependencies]
+rustdex = { path = "../rustdex" }
+clap.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[features]
+default = []
+# Forwarded to the rustdex library to enable the real fastembed backend.
+fastembed = ["rustdex/fastembed"]

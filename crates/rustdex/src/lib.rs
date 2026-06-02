@@ -1,0 +1,14 @@
+//! Rustdex — a Codebase Context Understanding Engine (CCUE).
+//!
+//! Turns a codebase into a queryable knowledge graph + vector index, kept up to
+//! date in realtime. SQLite is the single source of truth.
+
+pub mod config;
+pub mod discover;
+pub mod engine;
+pub mod model;
+pub mod paths;
+pub mod store;
+pub mod util;
+
+pub use engine::{Engine, Stats};
