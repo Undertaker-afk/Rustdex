@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// Embedding configuration.
@@ -43,16 +43,6 @@ pub struct IndexConfig {
     pub max_file_size: u64,
     /// Whether to honor `.gitignore` in addition to `.rudexignore`.
     pub respect_gitignore: bool,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Config {
-            embedding: EmbeddingConfig::default(),
-            ai: AiConfig::default(),
-            index: IndexConfig::default(),
-        }
-    }
 }
 
 impl Default for EmbeddingConfig {

@@ -128,6 +128,27 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     dot
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokenizer_splits_identifiers() {
+        assert_eq!(tokenize("OrderService"), vec!["order", "service"]);
+        assert_eq!(tokenize("total_price()"), vec!["total", "price"]);
+        assert_eq!(tokenize("apply_tax to ORDER"), vec!["apply", "tax", "to", "order"]);
+    }
+
+    #[test]
+    fn similar_text_has_higher_cosine() {
+        let e = HashEmbedder::new(384);
+        let a = e.embed_one("calculate order total price").unwrap();
+        let b = e.embed_one("order total price calculation").unwrap();
+        let c = e.embed_one("render html canvas pixels").unwrap();
+        assert!(cosine(&a, &b) > cosine(&a, &c));
+    }
+}
+
 #[cfg(feature = "fastembed")]
 pub use fastembed_impl::FastEmbedEmbedder;
 
